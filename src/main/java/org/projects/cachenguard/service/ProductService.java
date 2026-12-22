@@ -1,8 +1,11 @@
 package org.projects.cachenguard.service;
 
 import org.projects.cachenguard.entity.Product;
+import org.projects.cachenguard.exception.ProductNotFoundException;
 import org.projects.cachenguard.repository.ProductRepository;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class ProductService {
@@ -14,6 +17,11 @@ public class ProductService {
     public Product getProductById(Long id)
     {
         return productRepository.findById(id).orElseThrow(()->
-                new RuntimeException("product not found with id="+id));
+                new ProductNotFoundException(id));
+    }
+
+    public List<Product> getAllProducts()
+    {
+        return productRepository.findAll();
     }
 }
