@@ -1,14 +1,15 @@
 package org.projects.cachenguard.controller;
 
+import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
 import org.projects.cachenguard.service.ProductService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Optional;
 
 @Validated
 @RestController
@@ -29,5 +30,13 @@ public class ProductController {
     @GetMapping("/{id}")
     public Product getProductById(Long id){
         return productService.getProductById(id);
+    }
+
+    @PostMapping
+    public ResponseEntity<Product> addProduct(@RequestBody ProductDetailsDto productDetailsDto){
+        Product savedProduct = productService.addProduct(productDetailsDto);
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(savedProduct);
     }
 }

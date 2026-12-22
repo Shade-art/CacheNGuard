@@ -1,5 +1,6 @@
 package org.projects.cachenguard.service;
 
+import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
 import org.projects.cachenguard.exception.ProductNotFoundException;
 import org.projects.cachenguard.repository.ProductRepository;
@@ -14,6 +15,7 @@ public class ProductService {
     {
         this.productRepository = productRepository;
     }
+
     public Product getProductById(Long id)
     {
         return productRepository.findById(id).orElseThrow(()->
@@ -23,5 +25,14 @@ public class ProductService {
     public List<Product> getAllProducts()
     {
         return productRepository.findAll();
+    }
+
+    public Product addProduct(ProductDetailsDto productDetails)
+    {
+        Product newProduct = new Product();
+        newProduct.setName(productDetails.getName());
+        newProduct.setPrice(productDetails.getPrice());
+        newProduct.setStock(productDetails.getStock());
+        return productRepository.save(newProduct);
     }
 }
