@@ -9,11 +9,10 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 @Validated
 @RestController
-@RequestMapping("/products")
+@RequestMapping("/api/products")
 public class ProductController {
     ProductService productService;
     ProductController(ProductService productService)
@@ -28,7 +27,7 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
-    public Product getProductById(Long id){
+    public Product getProductById(@PathVariable Long id){
         return productService.getProductById(id);
     }
 
@@ -38,5 +37,14 @@ public class ProductController {
         return ResponseEntity
                 .status(HttpStatus.OK)
                 .body(savedProduct);
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<List<Product>> createProducts(@RequestBody List<ProductDetailsDto> productsDTO)
+    {
+        List<Product> products = productService.createProducts(productsDTO);
+            return ResponseEntity
+                    .status(HttpStatus.OK)
+                    .body(products);
     }
 }
