@@ -1,5 +1,6 @@
 package org.projects.cachenguard.controller;
 
+import jakarta.validation.Valid;
 import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
 import org.projects.cachenguard.service.ProductService;
@@ -32,7 +33,7 @@ public class ProductController {
     }
 
     @PostMapping
-    public ResponseEntity<Product> addProduct(@RequestBody ProductDetailsDto productDetailsDto){
+    public ResponseEntity<Product> addProduct(@Valid @RequestBody ProductDetailsDto productDetailsDto){
         Product savedProduct = productService.addProduct(productDetailsDto);
         return ResponseEntity
                 .status(HttpStatus.OK)
@@ -40,11 +41,27 @@ public class ProductController {
     }
 
     @PostMapping("/bulk")
-    public ResponseEntity<List<Product>> createProducts(@RequestBody List<ProductDetailsDto> productsDTO)
+    public ResponseEntity<List<Product>> createProducts(@Valid @RequestBody List<ProductDetailsDto> productsDTO)
     {
         List<Product> products = productService.createProducts(productsDTO);
             return ResponseEntity
                     .status(HttpStatus.OK)
                     .body(products);
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Product> updateProduct(
+            @PathVariable Long id,
+            @Valid @RequestBody ProductDetailsDto productDetailsDto)
+    {
+        Product updatedProduct = productService.updateProduct(id, productDetailsDto);
+        return ResponseEntity.ok(updatedProduct);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteProduct(@PathVariable Long id)
+    {
+        productService.deleteProduct(id);
+        return ResponseEntity.noContent().build();
     }
 }

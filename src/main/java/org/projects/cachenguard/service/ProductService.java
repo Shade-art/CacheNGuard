@@ -31,9 +31,7 @@ public class ProductService {
     public Product addProduct(ProductDetailsDto productDetails)
     {
         Product newProduct = new Product();
-        newProduct.setName(productDetails.getName());
-        newProduct.setPrice(productDetails.getPrice());
-        newProduct.setStock(productDetails.getStock());
+        applyProductDetails(newProduct, productDetails);
         return productRepository.save(newProduct);
     }
 
@@ -43,13 +41,31 @@ public class ProductService {
         for(ProductDetailsDto productDetails : productListDto)
         {
             Product newProduct = new Product();
-            newProduct.setName(productDetails.getName());
-            newProduct.setPrice(productDetails.getPrice());
-            newProduct.setStock(productDetails.getStock());
+            applyProductDetails(newProduct, productDetails);
             list.add(newProduct);
         }
         productRepository.saveAll(list);
         return list;
 
+    }
+
+    public Product updateProduct(Long id, ProductDetailsDto productDetails)
+    {
+        Product existingProduct = getProductById(id);
+        applyProductDetails(existingProduct, productDetails);
+        return productRepository.save(existingProduct);
+    }
+
+    public void deleteProduct(Long id)
+    {
+        Product existingProduct = getProductById(id);
+        productRepository.delete(existingProduct);
+    }
+
+    private void applyProductDetails(Product product, ProductDetailsDto productDetails)
+    {
+        product.setName(productDetails.getName());
+        product.setPrice(productDetails.getPrice());
+        product.setStock(productDetails.getStock());
     }
 }
