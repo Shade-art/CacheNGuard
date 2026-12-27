@@ -4,6 +4,7 @@ import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
 import org.projects.cachenguard.exception.ProductNotFoundException;
 import org.projects.cachenguard.repository.ProductRepository;
+import org.projects.cachenguard.service.redis.ProductCacheService;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -12,15 +13,29 @@ import java.util.List;
 @Service
 public class ProductService {
     ProductRepository productRepository;
-    ProductService(ProductRepository productRepository)
+    ProductCacheService productCacheService;
+    ProductService(ProductRepository productRepository,ProductCacheService productCacheService)
     {
         this.productRepository = productRepository;
+        this.productCacheService = productCacheService;
     }
 
     public Product getProductById(Long id)
     {
-        return productRepository.findById(id).orElseThrow(()->
-                new ProductNotFoundException(id));
+        Product product = productCacheService.getProduct(id);
+        if(product == null)
+        {
+            product = productRepository.findById(id).orElseThrow(
+                    ()-> new ProductNotFoundException(id)
+            );
+
+            productCacheService.cacheProduct(product);
+            return product;
+        }
+        else
+        {
+            return product;
+        }
     }
 
     public List<Product> getAllProducts()
