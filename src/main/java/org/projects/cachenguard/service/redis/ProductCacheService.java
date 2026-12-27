@@ -6,10 +6,14 @@ package org.projects.cachenguard.service.redis;
 
 import org.projects.cachenguard.entity.Product;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.List;
 
 @Service
 public class ProductCacheService {
@@ -45,7 +49,7 @@ public class ProductCacheService {
         String key = "product:"+product.getId();
         String json = objectMapper.writeValueAsString(product);
 
-        redisTemplate.opsForValue().set(key,json, Duration.ofSeconds(20));
+        redisTemplate.opsForValue().set(key,json, Duration.ofSeconds(2000));
 
     }
 
@@ -55,4 +59,36 @@ public class ProductCacheService {
         redisTemplate.delete(key);
     }
 
+    public String acquireLock(Long id)
+    {
+        // SET lock:product:101 <token> NX PX 5000
+        String lockKey = "lock:product"+id;
+        String token = UUID.randomUUID().toString();
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey,token,5, TimeUnit.SECONDS);
+        if(acquired)
+        {
+            return token;
+        }
+        else
+            return null;
+    }
+
+    private static final DefaultRedisScript<Long> RELEASE_LOCK_SCRIPT =
+            new DefaultRedisScript<>(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] " +
+                            "then return redis.call('del', KEYS[1]) " +
+                            "else return 0 end",
+                    Long.class
+            );
+
+    public void releaseLock(Long id, String token) {
+
+        String lockKey = "lock:product:" + id;
+
+        redisTemplate.execute(
+                RELEASE_LOCK_SCRIPT,
+                List.of(lockKey),
+                token
+        );
+    }
 }

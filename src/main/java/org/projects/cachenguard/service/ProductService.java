@@ -20,21 +20,51 @@ public class ProductService {
         this.productCacheService = productCacheService;
     }
 
-    public Product getProductById(Long id)
-    {
-        Product product = productCacheService.getProduct(id);
-        if(product == null)
-        {
-            product = productRepository.findById(id).orElseThrow(
-                    ()-> new ProductNotFoundException(id)
-            );
+    public Product getProductById(Long id) {
 
-            productCacheService.cacheProduct(product);
+        // 1. Check Redis first
+        Product product = productCacheService.getProduct(id);
+
+        if (product != null) {
             return product;
         }
-        else
-        {
+
+        // 2. Try acquiring the lock
+        String token = productCacheService.acquireLock(id);
+
+        if (token == null) {
+            // Another request is fetching this product
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException(e);
+            }
+
+            // Retry: cache might now contain the product
+            return getProductById(id);
+        }
+
+        try {
+            // 3. Double-check Redis after acquiring the lock
+            product = productCacheService.getProduct(id);
+
+            if (product != null) {
+                return product;
+            }
+
+            // 4. Fetch from PostgreSQL
+            product = productRepository.findById(id)
+                    .orElseThrow(() -> new ProductNotFoundException(id));
+
+            // 5. Store in Redis
+            productCacheService.cacheProduct(product);
+
             return product;
+
+        } finally {
+            // 6. Release our lock using the Lua script
+            productCacheService.releaseLock(id, token);
         }
     }
 
