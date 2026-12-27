@@ -68,6 +68,7 @@ public class ProductService {
     {
         Product existingProduct = getProductById(id);
         applyProductDetails(existingProduct, productDetails);
+        productCacheService.deleteProduct(id);
         return productRepository.save(existingProduct);
     }
 

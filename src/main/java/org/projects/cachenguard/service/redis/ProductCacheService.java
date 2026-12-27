@@ -49,4 +49,10 @@ public class ProductCacheService {
 
     }
 
+    public void deleteProduct(Long id)
+    {
+        String key = "product:"+id;
+        redisTemplate.delete(key);
+    }
+
 }
