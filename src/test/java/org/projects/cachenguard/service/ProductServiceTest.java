@@ -8,9 +8,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
+import org.projects.cachenguard.event.ProductChangedEvent;
 import org.projects.cachenguard.exception.ProductNotFoundException;
 import org.projects.cachenguard.repository.ProductRepository;
 import org.projects.cachenguard.service.redis.ProductCacheService;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 
@@ -26,6 +28,9 @@ class ProductServiceTest {
 
     @Mock
     private ProductCacheService productCacheService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private ProductService productService;
@@ -52,24 +57,24 @@ class ProductServiceTest {
         assertEquals("New Name", updated.getName());
         assertEquals(250L, updated.getPrice());
         assertEquals(12L, updated.getStock());
-        verify(productCacheService).deleteProduct(1L);
+        verify(eventPublisher).publishEvent(new ProductChangedEvent(1L));
         verify(productRepository).save(existing);
     }
 
     @Test
-    void updateProduct_deletesCachedProductBeforeSaving_whenProductIsCached() {
-        Product cached = new Product();
-        cached.setId(1L);
-        cached.setName("Cached Name");
-        cached.setPrice(100L);
-        cached.setStock(5L);
+    void updateProduct_savesBeforePublishingInvalidationEvent() {
+        Product existing = new Product();
+        existing.setId(1L);
+        existing.setName("Cached Name");
+        existing.setPrice(100L);
+        existing.setStock(5L);
 
         ProductDetailsDto dto = new ProductDetailsDto();
         dto.setName("Updated Name");
         dto.setPrice(250L);
         dto.setStock(12L);
 
-        when(productCacheService.getProduct(1L)).thenReturn(cached);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(existing));
         when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Product updated = productService.updateProduct(1L, dto);
@@ -79,13 +84,12 @@ class ProductServiceTest {
         assertEquals(250L, updated.getPrice());
         assertEquals(12L, updated.getStock());
 
-        verify(productCacheService).getProduct(1L);
-        verify(productRepository, never()).findById(any());
+        verify(productCacheService, never()).getProduct(any());
         verify(productCacheService, never()).cacheProduct(any());
 
-        InOrder inOrder = inOrder(productCacheService, productRepository);
-        inOrder.verify(productCacheService).deleteProduct(1L);
-        inOrder.verify(productRepository).save(cached);
+        InOrder inOrder = inOrder(productRepository, eventPublisher);
+        inOrder.verify(productRepository).save(existing);
+        inOrder.verify(eventPublisher).publishEvent(new ProductChangedEvent(1L));
     }
 
     @Test
@@ -98,7 +102,7 @@ class ProductServiceTest {
         when(productRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ProductNotFoundException.class, () -> productService.updateProduct(99L, dto));
-        verify(productCacheService, never()).deleteProduct(any());
+        verify(eventPublisher, never()).publishEvent(any());
         verify(productRepository, never()).save(any());
     }
 
@@ -111,7 +115,9 @@ class ProductServiceTest {
 
         productService.deleteProduct(1L);
 
-        verify(productRepository).delete(existing);
+        InOrder inOrder = inOrder(productRepository, eventPublisher);
+        inOrder.verify(productRepository).delete(existing);
+        inOrder.verify(eventPublisher).publishEvent(new ProductChangedEvent(1L));
     }
 
     @Test
