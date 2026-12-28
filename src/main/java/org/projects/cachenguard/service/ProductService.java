@@ -22,48 +22,67 @@ public class ProductService {
 
     public Product getProductById(Long id) {
 
-        // 1. Check Redis first
+        // 1. First cache check
         Product product = productCacheService.getProduct(id);
 
         if (product != null) {
             return product;
         }
 
-        // 2. Try acquiring the lock
+        // 2. Try acquiring lock
         String token = productCacheService.acquireLock(id);
 
+        // 3. If lock is unavailable, retry
         if (token == null) {
-            // Another request is fetching this product
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new RuntimeException(e);
+
+            for (int i = 0; i < 20; i++) {
+
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Interrupted while waiting for lock", e);
+                }
+
+                // Check whether another request populated Redis
+                product = productCacheService.getProduct(id);
+
+                if (product != null) {
+                    return product;
+                }
+
+                // Try acquiring the lock again
+                token = productCacheService.acquireLock(id);
+
+                if (token != null) {
+                    break;
+                }
             }
 
-            // Retry: cache might now contain the product
-            return getProductById(id);
+            if (token == null) {
+                throw new RuntimeException("Could not acquire product cache lock");
+            }
         }
 
         try {
-            // 3. Double-check Redis after acquiring the lock
+            // 4. Double-check Redis
             product = productCacheService.getProduct(id);
 
             if (product != null) {
                 return product;
             }
 
-            // 4. Fetch from PostgreSQL
+            // 5. Fetch from PostgreSQL
             product = productRepository.findById(id)
                     .orElseThrow(() -> new ProductNotFoundException(id));
 
-            // 5. Store in Redis
+            // 6. Populate Redis
             productCacheService.cacheProduct(product);
 
             return product;
 
         } finally {
-            // 6. Release our lock using the Lua script
+            // 7. Release our lock
             productCacheService.releaseLock(id, token);
         }
     }
