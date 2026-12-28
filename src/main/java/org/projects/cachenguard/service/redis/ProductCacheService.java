@@ -59,10 +59,14 @@ public class ProductCacheService {
         redisTemplate.delete(key);
     }
 
+    public String getLockKey (Long id)
+    {
+        return "lock:product:"+id;
+    }
     public String acquireLock(Long id)
     {
         // SET lock:product:101 <token> NX PX 5000
-        String lockKey = "lock:product"+id;
+        String lockKey = getLockKey(id);
         String token = UUID.randomUUID().toString();
         Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey,token,5, TimeUnit.SECONDS);
         if(acquired)
@@ -83,12 +87,7 @@ public class ProductCacheService {
 
     public void releaseLock(Long id, String token) {
 
-        String lockKey = "lock:product:" + id;
-
-        redisTemplate.execute(
-                RELEASE_LOCK_SCRIPT,
-                List.of(lockKey),
-                token
-        );
+        String lockKey = getLockKey(id);
+        redisTemplate.execute(RELEASE_LOCK_SCRIPT, List.of(lockKey), token);
     }
 }
