@@ -118,7 +118,6 @@ public class ProductService {
         return list;
 
     }
-
     @Transactional
     public Product updateProduct(Long id, ProductDetailsDto productDetails)
     {
@@ -132,11 +131,15 @@ public class ProductService {
 
         return updatedProduct;
     }
-
+    @Transactional
     public void deleteProduct(Long id)
     {
-        Product existingProduct = getProductById(id);
+        Product existingProduct = productRepository.findById(id).orElseThrow(
+                ()-> new ProductNotFoundException(id)
+        );
         productRepository.delete(existingProduct);
+        eventPublisher.publishEvent(new ProductChangedEvent(id));
+
     }
 
     private void applyProductDetails(Product product, ProductDetailsDto productDetails)
