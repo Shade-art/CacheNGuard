@@ -49,7 +49,7 @@ public class ProductCacheService {
         String key = "product:"+product.getId();
         String json = objectMapper.writeValueAsString(product);
 
-        redisTemplate.opsForValue().set(key,json, Duration.ofSeconds(2000));
+        redisTemplate.opsForValue().set(key,json, Duration.ofMinutes(10));
 
     }
 
