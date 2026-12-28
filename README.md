@@ -40,6 +40,22 @@ On `GET /api/products/{id}`:
 
 ---
 
+## Scenario Verification Reports (`ScenarioVerificationIntegrationTest`)
+
+### 1. 200 Parallel Requests on a Cold Key → 1 DB Hit
+200 concurrent `GET /api/products/{id}` requests on a cold key coalesce into a single PostgreSQL query (`ProductRepository.findById = 1`, Hibernate `entityLoadCount = 1`) and populate Redis (`product:{id}`) with the distributed lock cleanly released.
+![Scenario 1: 200 Parallel Requests on Cold Key](REPORTS%20SS/CNG/scenario-1-200-parallel-cold-key.png)
+
+### 2. Update Then Read Consistency (0 ms Post-Commit Stale Window)
+`PUT /api/products/{id}` evicts `product:{id}` on `AFTER_COMMIT`, immediate reads return the updated record (`0` stale reads across `10/10` requests), and concurrent reads racing an in-flight update never repopulate stale data.
+![Scenario 2: Update Then Read Consistency](REPORTS%20SS/CNG/scenario-2-update-then-read.png)
+
+### 3. Kill Redis Mid-Test → PostgreSQL Fallback
+Killing `cachenguard-redis` (`docker kill cachenguard-redis`) mid-test leaves Redis unreachable, while `GET` and `PUT` endpoints continue returning `200 OK` directly from PostgreSQL.
+![Scenario 3: Kill Redis Mid-Test Fallback](REPORTS%20SS/CNG/scenario-3-kill-redis-mid-test.png)
+
+---
+
 ## REST API (`ProductController` — `/api/products`)
 
 | Method | Endpoint | Description | Responses |
@@ -55,13 +71,13 @@ On `GET /api/products/{id}`:
 
 ## Verification & Test Coverage
 
-The test suite (**38/38 passing**) covers unit tests and live Redis 7 + PostgreSQL 18 integration tests:
+The test suite (**41/41 passing**) covers unit tests and live Redis 7 + PostgreSQL 18 integration tests:
 - **Cache-Aside & TTL:** Verifies DB query on miss, Redis population (`10 min` TTL), and 0 DB queries on subsequent hits.
-- **Stampede Protection (80 Concurrent Requests):** 80 simultaneous `GET /api/products/{id}` requests trigger **1** PostgreSQL query (`ProductRepository.findById` = 1, Hibernate `entityLoadCount` = 1).
+- **Stampede Protection (80 & 200 Concurrent Requests):** Both 80-thread (`CacheAndStampedeIntegrationTest`) and 200-thread (`ScenarioVerificationIntegrationTest`) simultaneous `GET /api/products/{id}` bursts on a cold key trigger **1** PostgreSQL query (`ProductRepository.findById` = 1, Hibernate `entityLoadCount` = 1).
 - **Lock Ownership & Expiry:** Verifies wrong tokens cannot release a lock, owner tokens delete it cleanly, and expired old tokens never delete a newly acquired lock.
 - **Slow DB Query (>5s TTL):** Verifies Singleflight + Lua watchdog keeps PostgreSQL queries at **1** and returns `200 OK` for concurrent readers.
 - **Cache Invalidation & Rollback Safety:** Verifies eviction after `PUT`/`DELETE`, absence of stale repopulation under concurrent reads, and cache preservation on DB rollback.
-- **Failure Resilience:** Verifies negative caching for concurrent missing-ID requests (`1` DB query across 5 concurrent requests), `null` `setIfAbsent` safety, thread interruption handling, and PostgreSQL fallback when Redis is unreachable.
+- **Failure Resilience & Live Redis Kill:** Verifies negative caching for concurrent missing-ID requests (`1` DB query across 5 concurrent requests), `null` `setIfAbsent` safety, thread interruption handling, and live PostgreSQL fallback when `cachenguard-redis` is killed mid-test (`docker kill` / `docker start`).
 
 ---
 
