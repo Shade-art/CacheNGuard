@@ -15,4 +15,12 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.NOT_FOUND)
                 .body(ex.getMessage());
     }
+
+    @ExceptionHandler(CacheLockTimeoutException.class)
+    public ResponseEntity<String> handleCacheLockTimeout(CacheLockTimeoutException ex)
+    {
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ex.getMessage());
+    }
 }
