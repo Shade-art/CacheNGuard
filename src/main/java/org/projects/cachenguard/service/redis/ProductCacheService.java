@@ -1,9 +1,5 @@
 package org.projects.cachenguard.service.redis;
 
-
-
-//Redis read, write and delete operations
-
 import org.projects.cachenguard.entity.Product;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -11,71 +7,16 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ProductCacheService {
-    public final StringRedisTemplate redisTemplate;
-    public final ObjectMapper objectMapper;
 
-    ProductCacheService(StringRedisTemplate redisTemplate, ObjectMapper objectMapper)
-    {
-        this.objectMapper=objectMapper;
-        this.redisTemplate=redisTemplate;
-    }
-
-    public Product getProduct(Long id)
-    {
-        //get key
-        String key = "product:"+id;
-
-        //get (value as string)
-        String json = redisTemplate.opsForValue().get(key);
-
-        //check if its null
-        if(json==null)
-        {
-            return null;
-        }
-
-        //convert json to product to return using mapper
-       return objectMapper.readValue(json,Product.class);
-    }
-
-    public void cacheProduct(Product product)
-    {
-        String key = "product:"+product.getId();
-        String json = objectMapper.writeValueAsString(product);
-
-        redisTemplate.opsForValue().set(key,json, Duration.ofMinutes(10));
-
-    }
-
-    public void deleteProduct(Long id)
-    {
-        String key = "product:"+id;
-        redisTemplate.delete(key);
-    }
-
-    public String getLockKey (Long id)
-    {
-        return "lock:product:"+id;
-    }
-    public String acquireLock(Long id)
-    {
-        // SET lock:product:101 <token> NX PX 5000
-        String lockKey = getLockKey(id);
-        String token = UUID.randomUUID().toString();
-        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey,token,5, TimeUnit.SECONDS);
-        if(acquired)
-        {
-            return token;
-        }
-        else
-            return null;
-    }
+    private static final Duration PRODUCT_CACHE_TTL = Duration.ofMinutes(10);
+    private static final Duration NEGATIVE_CACHE_TTL = Duration.ofSeconds(60);
+    private static final Duration LOCK_TTL = Duration.ofSeconds(5);
+    private static final String NEGATIVE_CACHE_MARKER = "__NULL__";
 
     private static final DefaultRedisScript<Long> RELEASE_LOCK_SCRIPT =
             new DefaultRedisScript<>(
@@ -85,9 +26,73 @@ public class ProductCacheService {
                     Long.class
             );
 
-    public void releaseLock(Long id, String token) {
+    private static final DefaultRedisScript<Long> EXTEND_LOCK_SCRIPT =
+            new DefaultRedisScript<>(
+                    "if redis.call('get', KEYS[1]) == ARGV[1] " +
+                            "then return redis.call('pexpire', KEYS[1], ARGV[2]) " +
+                            "else return 0 end",
+                    Long.class
+            );
 
-        String lockKey = getLockKey(id);
-        redisTemplate.execute(RELEASE_LOCK_SCRIPT, List.of(lockKey), token);
+    public final StringRedisTemplate redisTemplate;
+    public final ObjectMapper objectMapper;
+
+    ProductCacheService(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+        this.redisTemplate = redisTemplate;
+    }
+
+    public String getProductKey(Long id) {
+        return "product:" + id;
+    }
+
+    public String getLockKey(Long id) {
+        return "lock:product:" + id;
+    }
+
+    public Product getProduct(Long id) {
+        String json = redisTemplate.opsForValue().get(getProductKey(id));
+        if (json == null || NEGATIVE_CACHE_MARKER.equals(json)) {
+            return null;
+        }
+        return objectMapper.readValue(json, Product.class);
+    }
+
+    public boolean isProductMarkedMissing(Long id) {
+        String cached = redisTemplate.opsForValue().get(getProductKey(id));
+        return NEGATIVE_CACHE_MARKER.equals(cached);
+    }
+
+    public void cacheProduct(Product product) {
+        String json = objectMapper.writeValueAsString(product);
+        redisTemplate.opsForValue().set(getProductKey(product.getId()), json, PRODUCT_CACHE_TTL);
+    }
+
+    public void cacheMissingProduct(Long id) {
+        redisTemplate.opsForValue().set(getProductKey(id), NEGATIVE_CACHE_MARKER, NEGATIVE_CACHE_TTL);
+    }
+
+    public void deleteProduct(Long id) {
+        redisTemplate.delete(getProductKey(id));
+    }
+
+    public String acquireLock(Long id) {
+        String token = UUID.randomUUID().toString();
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(getLockKey(id), token, LOCK_TTL);
+        return Boolean.TRUE.equals(acquired) ? token : null;
+    }
+
+    public boolean extendLock(Long id, String token, Duration ttl) {
+        Long extended = redisTemplate.execute(
+                EXTEND_LOCK_SCRIPT,
+                List.of(getLockKey(id)),
+                token,
+                String.valueOf(ttl.toMillis())
+        );
+        return Long.valueOf(1L).equals(extended);
+    }
+
+    public void releaseLock(Long id, String token) {
+        redisTemplate.execute(RELEASE_LOCK_SCRIPT, List.of(getLockKey(id)), token);
     }
 }
