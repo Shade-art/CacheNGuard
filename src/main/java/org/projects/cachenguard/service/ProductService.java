@@ -1,23 +1,29 @@
 package org.projects.cachenguard.service;
 
+import jakarta.transaction.Transactional;
 import org.projects.cachenguard.DTO.ProductDetailsDto;
 import org.projects.cachenguard.entity.Product;
+import org.projects.cachenguard.event.ProductChangedEvent;
 import org.projects.cachenguard.exception.ProductNotFoundException;
 import org.projects.cachenguard.repository.ProductRepository;
 import org.projects.cachenguard.service.redis.ProductCacheService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 
+
 @Service
 public class ProductService {
     ProductRepository productRepository;
     ProductCacheService productCacheService;
-    ProductService(ProductRepository productRepository,ProductCacheService productCacheService)
+    private final ApplicationEventPublisher eventPublisher;
+    ProductService(ProductRepository productRepository,ProductCacheService productCacheService,ApplicationEventPublisher eventPublisher)
     {
         this.productRepository = productRepository;
         this.productCacheService = productCacheService;
+        this.eventPublisher=eventPublisher;
     }
 
     public Product getProductById(Long id) {
@@ -113,12 +119,18 @@ public class ProductService {
 
     }
 
+    @Transactional
     public Product updateProduct(Long id, ProductDetailsDto productDetails)
     {
-        Product existingProduct = getProductById(id);
+        Product existingProduct = productRepository.findById(id).orElseThrow(
+                ()-> new ProductNotFoundException(id)
+        );
         applyProductDetails(existingProduct, productDetails);
-        productCacheService.deleteProduct(id);
-        return productRepository.save(existingProduct);
+        Product updatedProduct = productRepository.save(existingProduct);
+
+        eventPublisher.publishEvent(new ProductChangedEvent(id));
+
+        return updatedProduct;
     }
 
     public void deleteProduct(Long id)
